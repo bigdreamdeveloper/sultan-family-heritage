@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://djokfocwgtzrvbqkaabq.supabase.co; connect-src 'self' https://djokfocwgtzrvbqkaabq.supabase.co; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self';">
 <title>The Sultan Family — Our Roots, Our Legacy</title>
 <meta name="description" content="Album keluarga peribadi">
-<link rel="stylesheet" href="./style.css?v=3">
+<link rel="stylesheet" href="./style.css?v=20261230-2">
 </head>
 <body>
 <a class="skip" href="#main">Ke kandungan</a>
@@ -21,7 +21,7 @@
 <div class="shell" id="familyShell" hidden>
 <header class="sidebar heritage-header" id="sidebar">
   <div class="masthead">
-    <a class="brand" href="#tree" aria-label="The Sultan Family" data-nav="tree">
+    <a class="brand" href="#home" aria-label="The Sultan Family" data-nav="home">
       <span class="emblem"><b>SF</b></span>
       <div><strong>The Sultan Family</strong><span>OUR ROOTS, OUR LEGACY</span></div>
     </a>
@@ -29,7 +29,7 @@
   </div>
   <div class="heritage-nav">
     <nav id="nav" aria-label="Navigasi keluarga">
-      <button data-nav="tree" class="navitem active">Salasilah</button>
+      <button data-nav="home" class="navitem active">Utama</button><button data-nav="tree" class="navitem">Salasilah</button>
       <button data-nav="directory" class="navitem">Ahli keluarga</button>
       <button data-nav="overview" class="navitem">Ringkasan</button>
       <button data-nav="myrequests" id="myRequestsNav" class="navitem">Permohonan saya</button>
@@ -52,9 +52,16 @@
     <footer><span>The Sultan Family · Riang Ria Raya 2027</span><span>Salasilah keluarga · Arkib peribadi</span></footer>
   </main>
 </div>
+<nav class="mobile-nav" aria-label="Navigasi telefon">
+<button data-nav="home"><span aria-hidden="true">⌂</span>Utama</button>
+<button data-nav="tree"><span aria-hidden="true">♧</span>Salasilah</button>
+<button id="mobileAdd" data-action="add"><span aria-hidden="true">＋</span>Tambah</button>
+<button data-nav="directory"><span aria-hidden="true">♙</span>Ahli</button>
+<button data-nav="account"><span aria-hidden="true">◉</span>Akaun</button>
+</nav>
 </div>
 <div id="modalRoot"></div><div id="toast" role="status" aria-live="polite"></div>
 <noscript>Aktifkan JavaScript untuk menggunakan album keluarga ini.</noscript>
 <script src="./vendor/supabase.min.js"></script>
-<script type="module" src="./app.js?v=5"></script>
+<script type="module" src="./app.js?v=20261230-2"></script>
 </body></html>
