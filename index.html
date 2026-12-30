@@ -8,7 +8,7 @@
 <title>The Sultan Family — Our Roots, Our Legacy</title>
 <meta name="description" content="Album keluarga peribadi">
 <link rel="stylesheet" href="./style.css?v=20261230-2">
-</head>
+<style>.notify-bell{position:relative;display:grid;place-items:center;flex:none;width:44px;height:44px;border:1px solid #bacab6;border-radius:14px;background:#fffefa;color:#315639;font-size:23px;cursor:pointer;line-height:1}.notify-bell[hidden],.notify-counter[hidden]{display:none!important}.notify-counter{position:absolute;top:-5px;right:-4px;min-width:20px;height:20px;padding:2px 4px;border-radius:12px;background:#a44435;color:white;font-size:11px;font-weight:750;display:grid;place-items:center;border:1px solid #fffefa}.notify-bell:focus-visible{outline:2px solid #315639;outline-offset:2px}</style></head>
 <body>
 <a class="skip" href="#main">Ke kandungan</a>
 <section id="authGate" class="auth-gate">
@@ -25,7 +25,7 @@
       <span class="emblem"><b>SF</b></span>
       <div><strong>The Sultan Family</strong><span>OUR ROOTS, OUR LEGACY</span></div>
     </a>
-    <div class="top-actions"><button class="search-trigger" id="globalSearch" aria-label="Cari ahli"><span class="magnify"></span><span>Cari ahli</span></button><span id="accountRole" class="account-role"></span><button id="refreshFamily" class="btn outline sm" title="Muat semula data">Muat semula</button><button id="signOut" class="btn outline sm">Log keluar</button></div>
+    <div class="top-actions"><button class="search-trigger" id="globalSearch" aria-label="Cari ahli"><span class="magnify"></span><span>Cari ahli</span></button><button id="notifyBell" class="notify-bell" data-nav="accounts" aria-label="Permohonan akses" title="Permohonan akses" hidden><span aria-hidden="true">🔔</span><span class="notify-counter" id="notifyCounter" hidden>0</span></button><span id="accountRole" class="account-role"></span><button id="refreshFamily" class="btn outline sm" title="Muat semula data">Muat semula</button><button id="signOut" class="btn outline sm">Log keluar</button></div>
   </div>
   <div class="heritage-nav">
     <nav id="nav" aria-label="Navigasi keluarga">
@@ -63,5 +63,5 @@
 <div id="modalRoot"></div><div id="toast" role="status" aria-live="polite"></div>
 <noscript>Aktifkan JavaScript untuk menggunakan album keluarga ini.</noscript>
 <script src="./vendor/supabase.min.js"></script>
-<script type="module" src="./app.js?v=20261230-2"></script>
+<script type="module" src="./app.js?v=20261230-3"></script>
 </body></html>
