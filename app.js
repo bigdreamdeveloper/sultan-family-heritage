@@ -278,8 +278,16 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#modalRoot').
 
 
 // Authentication and private database operations. No family records ship with this code.
+// Keep the session in this page if iOS's in-app browser loses sessionStorage.
+ // No localStorage or cross-tab session persistence is introduced.
+const sessionCache=new Map();
+const familySessionStorage={
+ getItem(key){if(sessionCache.has(key))return sessionCache.get(key);try{const value=window.sessionStorage.getItem(key);sessionCache.set(key,value);return value}catch{return null}},
+ setItem(key,value){sessionCache.set(key,value);try{window.sessionStorage.setItem(key,value)}catch{}},
+ removeItem(key){sessionCache.set(key,null);try{window.sessionStorage.removeItem(key)}catch{}}
+};
 const db = globalThis.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{
- auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:sessionStorage}
+ auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:familySessionStorage}
 });
 const gate=$('#authGate'), shell=$('#familyShell'), authContent=$('#authContent');
 let authMode='login', sessionEpoch=0, recovery=false, loadTask=null;
@@ -363,6 +371,29 @@ async function authenticate(event){
   }
  }catch(e){authMessage(e.message||'Permintaan tidak berjaya. Sila cuba lagi.',true)}finally{btn.disabled=false;}
 }
+// Never allow an access application to fall back to an anonymous REST request.
+async function submitAccessRequest(name,branch){
+ if(name.length<2||name.length>100||!Number.isInteger(branch)||branch<1||branch>16)throw Error('Isi nama penuh dan pilih cabang keluarga.');
+ const expectedId=account?.id;
+ const {data:sessionData,error:sessionError}=await db.auth.getSession();
+ const session=sessionData?.session;
+ const loginAgain=()=>showAuth('login','Sesi log masuk telah tamat. Log masuk semula dengan email dan kata laluan yang sama, kemudian hantar permohonan.');
+ if(sessionError||!session?.access_token||!expectedId||session.user?.id!==expectedId){loginAgain();return}
+ const {data:verified,error:verifyError}=await db.auth.getUser(session.access_token);
+ const user=verified?.user;
+ if(verifyError||!user||user.id!==expectedId||!user.email||!user.email_confirmed_at||account?.id!==expectedId){loginAgain();return}
+ let response;
+ try{
+  response=await fetch(new URL('/rest/v1/family_access_requests',SUPABASE_URL),{
+   method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json',Prefer:'return=minimal'},
+   body:JSON.stringify({user_id:user.id,email:user.email,display_name:name,branch})
+  });
+ }catch{throw Error('Sambungan internet terganggu. Sila cuba hantar semula.')}
+ if(response.status===401){loginAgain();return}
+ if(response.status===409){await openSession(session);return}
+ if(!response.ok)throw Error('Permohonan tidak dapat dihantar. Sila cuba semula atau hubungi admin.');
+ await openSession(session);
+}
 function pendingScreen(application){
  clearFamily();
  const status=application?.status;
@@ -372,7 +403,7 @@ function pendingScreen(application){
   populateBranchSelect('#accessBranch',branch);
   $('#requestAccessForm').addEventListener('submit',async e=>{
    e.preventDefault();const b=e.target.querySelector('button[type="submit"]');b.disabled=true;
-   try{await dbWrite(db.from('family_access_requests').insert({user_id:account.id,email:account.email,display_name:$('#accessName').value.trim(),branch:Number($('#accessBranch').value)}));await openSession((await db.auth.getSession()).data.session)}catch(err){authMessage(err.message,true)}finally{b.disabled=false;}
+   try{await submitAccessRequest($('#accessName').value.trim(),Number($('#accessBranch').value))}catch(err){authMessage(err.message||'Permohonan gagal. Sila cuba lagi.',true)}finally{b.disabled=false;}
   });
  }else{
   authContent.innerHTML='<h2>'+esc(status==='pending'?'Menunggu kelulusan':status==='rejected'?'Permohonan tidak diluluskan':status==='revoked'?'Akses telah ditarik balik':'Akses belum aktif')+'</h2><p>'+esc(status==='pending'?'Permohonan kau telah dihantar. Admin perlu meluluskannya sebelum salasilah boleh dibuka.':'Hubungi admin keluarga sekiranya perlukan bantuan.')+'</p>'+messageArea()+'<div class="auth-status-actions"><button id="checkAccess" class="btn primary">Semak status</button><button id="gateLogout" class="btn outline">Log keluar</button></div>';
