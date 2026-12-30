@@ -73,7 +73,7 @@ function reviewPage(){const pending=state.requests.filter(r=>r.status==='pending
 function myRequestsPage(){const own=state.requests.filter(r=>r.createdBy===account?.id);return page('Cadangan saya','Jejaki status rekod yang dihantar.')+'<section class="panel"><div class="panel-body">'+(own.length?own.map(r=>'<div class="record"><div><strong>'+esc(r.data.name)+'</strong><div><small>'+esc(r.type==='add'?'Tambah ahli':'Edit profil')+'</small></div></div>'+tag(statusLabel(r.status),'sand')+'</div>').join(''):'<div class="empty"><strong>Belum ada cadangan</strong><p>Pilih profil ahli untuk menghantar kemas kini.</p></div>')+'</div></section>'}
 function accessPage(){if(!canReview())return page('Akses pengguna','Hanya pentadbir boleh mengurus akses.');return page('Akses pengguna','Luluskan permohonan ahli keluarga dan urus akses mereka.')+'<section class="panel"><div class="panel-head"><div><h2>Akaun keluarga</h2><p>'+state.access.filter(r=>r.status==='pending').length+' menunggu kelulusan</p></div></div><div class="panel-body">'+(state.access.length?state.access.map(r=>{
  const action=(dec,label,cls)=>'<button class="btn '+cls+' sm" data-action="reviewaccess" data-id="'+esc(r.user_id)+'" data-decision="'+dec+'">'+label+'</button>';
- return '<div class="proposal"><h4>'+esc(r.display_name)+' '+tag(statusLabel(r.status),'sand')+'</h4><p>'+esc(r.email)+' · '+esc(branchName(r.branch))+'</p><div class="actions">'+(r.status==='pending'?action('approve','Luluskan','primary')+action('reject','Tolak','outline'):r.status==='approved'?action('revoke','Tarik akses','danger'):action('approve','Luluskan semula','outline'))+'</div></div>';
+ return '<div class="proposal"><h4>'+esc(r.display_name)+' '+tag(statusLabel(r.status),'sand')+'</h4><p>'+esc(r.email)+' · '+esc(branchName(r.branch)+(primary(r.branch)?.nickname?' — Keluarga '+primary(r.branch).nickname:''))+'</p><div class="actions">'+(r.status==='pending'?action('approve','Luluskan','primary')+action('reject','Tolak','outline'):r.status==='approved'?action('revoke','Tarik akses','danger'):action('approve','Luluskan semula','outline'))+'</div></div>';
  }).join(''):'<div class="empty"><strong>Tiada permohonan lagi</strong><p>Permohonan ahli yang telah mengesahkan email akan dipaparkan di sini.</p></div>')+'</div></section>'}
 function trashPage(){let list=state.people.filter(p=>p.archived);return page('Tong kitar semula','Rekod yang diarkibkan boleh dipulihkan oleh admin sahaja.')+'<section class="panel"><div class="panel-head"><div><h2>Rekod diarkibkan</h2><p>'+list.length+' ahli</p></div></div><div class="panel-body">'+(!canReview()?'<div class="empty"><strong>Akses admin diperlukan</strong><p>Hanya admin boleh mengarkibkan atau memulihkan rekod.</p></div>':list.length?'<div class="record-list">'+list.map(p=>'<div class="record"><div class="person-line">'+avatar(p)+'<div><strong>'+esc(p.name)+'</strong><small>'+esc(branchName(p.branch))+'</small></div></div><button class="btn outline sm" data-action="restore" data-id="'+esc(p.id)+'">Pulihkan</button></div>').join('')+'</div>':'<div class="empty"><strong>Tiada rekod diarkibkan</strong><p>Rekod yang dipadam daripada paparan akan kekal di sini untuk pemulihan.</p></div>')+'</div></section>'}
 const viewNames={tree:'Salasilah keluarga',directory:'Direktori ahli',overview:'Ringkasan',review:'Semakan rekod',trash:'Tong kitar semula',accounts:'Akses pengguna',myrequests:'Cadangan saya'};
@@ -208,7 +208,25 @@ function clearFamily(){
 async function dbWrite(promise){let {data,error}=await promise;if(error)throw Error(error.message||'Permintaan gagal');return data}
 function messageArea(){return '<div id="authMessage" class="auth-message" role="status" hidden></div>'}
 function authMessage(text,isError=false){const el=$('#authMessage');if(el){el.textContent=text;el.hidden=false;el.className='auth-message'+(isError?' error':'')}}
-const branchOpts=(selected='')=>'<option value="">Pilih cabang</option>'+Array.from({length:16},(_,i)=>'<option value="'+(i+1)+'" '+(String(i+1)===String(selected)?'selected':'')+'>Cabang '+pad(i+1)+'</option>').join('');
+let branchLabels=new Map(), branchLabelsTask=null;
+const branchOpts=(selected='')=>'<option value="">Pilih cabang</option>'+Array.from({length:16},(_,i)=>'<option value="'+(i+1)+'" '+(String(i+1)===String(selected)?'selected':'')+'>Cabang '+pad(i+1)+(branchLabels.get(i+1)?' — Keluarga '+esc(branchLabels.get(i+1)):'')+'</option>').join('');
+async function loadBranchLabels(){
+ if(branchLabels.size===16)return branchLabels;
+ if(!branchLabelsTask)branchLabelsTask=(async()=>{
+  try{const {data,error}=await db.from('family_branch_labels').select('branch,label').order('branch');
+   if(error||!Array.isArray(data)||data.length!==16)throw Error('Senarai nama cabang tidak dapat dimuatkan. Cuba muat semula halaman.');
+   branchLabels=new Map(data.map(r=>[Number(r.branch),String(r.label)]));return branchLabels;
+  }finally{branchLabelsTask=null;}
+ })();
+ return branchLabelsTask;
+}
+async function populateBranchSelect(selector,selected=''){
+ const el=$(selector);if(!el)return;
+ const submit=el.closest('form')?.querySelector('button[type="submit"]');
+ if(branchLabels.size<16){el.disabled=true;el.innerHTML='<option value="">Memuatkan nama cabang…</option>';if(submit)submit.disabled=true}
+ try{await loadBranchLabels();if(!el.isConnected)return;const val=el.value||selected;el.innerHTML=branchOpts(val);el.disabled=false;if(submit)submit.disabled=false}
+ catch(e){if(!el.isConnected)return;el.innerHTML='<option value="">Nama cabang belum tersedia</option>';authMessage(e.message,true)}
+}
 const authField=(label,name,type,attrs='')=>'<div><label for="'+name+'">'+label+'</label><input id="'+name+'" name="'+name+'" type="'+type+'" '+attrs+'></div>';
 const emailField=authField('Email','email','email','required autocomplete="email" maxlength="254" placeholder="nama@email.com"');
 const passwordField=(newPass=false)=>authField(newPass?'Kata laluan baharu (minimum 12 aksara)':'Kata laluan','password','password','required '+(newPass?'minlength="12" autocomplete="new-password"':'autocomplete="current-password"'));
@@ -234,6 +252,7 @@ function showAuth(mode='login',message=''){
  if(message)authMessage(message);
  authContent.querySelectorAll('[data-auth]').forEach(b=>b.addEventListener('click',()=>showAuth(b.dataset.auth)));
  $('#authForm').addEventListener('submit',authenticate);
+ if(mode==='signup')populateBranchSelect('#registerBranch');
 }
 async function authenticate(event){
  event.preventDefault();
@@ -265,6 +284,7 @@ function pendingScreen(application){
  const name=account?.user_metadata?.display_name||'', branch=account?.user_metadata?.branch||'';
  if(!application){
   authContent.innerHTML='<h2>Mohon akses keluarga</h2><p>Isi butiran supaya admin dapat mengesahkan akaun kau.</p>'+messageArea()+'<form class="auth-form" id="requestAccessForm">'+authField('Nama penuh','accessName','text','required maxlength="100" minlength="2" value="'+esc(name)+'"')+'<div><label for="accessBranch">Cabang keluarga</label><select id="accessBranch" required>'+branchOpts(branch)+'</select></div><button class="btn primary" type="submit">Hantar permohonan</button></form><div class="auth-links"><button class="auth-link" id="gateLogout">Log keluar</button></div>';
+  populateBranchSelect('#accessBranch',branch);
   $('#requestAccessForm').addEventListener('submit',async e=>{
    e.preventDefault();const b=e.target.querySelector('button[type="submit"]');b.disabled=true;
    try{await dbWrite(db.from('family_access_requests').insert({user_id:account.id,email:account.email,display_name:$('#accessName').value.trim(),branch:Number($('#accessBranch').value)}));await openSession((await db.auth.getSession()).data.session)}catch(err){authMessage(err.message,true)}finally{b.disabled=false;}
