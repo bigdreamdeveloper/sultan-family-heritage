@@ -1,4 +1,5 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+const PREVIEW = false;
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0'), branchName=b=>b?'Cabang '+pad(b):'Generasi pertama';
@@ -6,7 +7,7 @@ const normalize=s=>String(s||'').trim().toLowerCase().replace(/\s+/g,' ');
 const initials=s=>(s||'?').replace(/\b(bin|binti|haji|hajjah)\b/gi,'').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
 const uid=()=>globalThis.crypto?.randomUUID?.()||'id-'+Date.now()+'-'+Math.random().toString(36).slice(2);
 const now=()=>new Date().toISOString();
-let view='tree',branch=0,role='pending',memberBranch=0,query='',filterBranch='all',zoom=1,modalClose=null,activeFocus=null,toastTimer;
+let view='home',radialBranch=1,treeMode='radial',branch=0,role='pending',memberBranch=0,query='',filterBranch='all',zoom=1,modalClose=null,activeFocus=null,toastTimer;
 let state={people:[],requests:[],access:[]}, account=null, versions=new Map(), photoUrls=new Map(), syncing=false;
 const person=id=>state.people.find(p=>p.id===id);
 const active=()=>state.people.filter(p=>!p.archived);
@@ -57,7 +58,7 @@ function rootPage(){
  const a=person('root-a'),b=person('root-b'),membersAll=active(),generations=Math.max(...membersAll.map(p=>p.gen),0);
  const cards=Array.from({length:16},(_,i)=>{let p=primary(i+1),members=branchPeople(i+1),desc=members.filter(q=>hasLineage(q)&&q.gen>2);if(!p)return '<button class="branch-card" data-branch="'+(i+1)+'"><span class="branch-code">Cabang '+pad(i+1)+'</span><strong>Belum diisi</strong></button>';
  return '<button class="branch-card album-card tone-'+(i%4)+'" data-branch="'+(i+1)+'"><div class="album-image">'+avatar(p)+'<div class="album-corner">'+pad(i+1)+'</div><span class="album-edge" aria-hidden="true"></span></div><div class="album-caption"><strong>Keluarga '+esc(p.nickname)+'</strong><small>'+esc(p.name!==p.nickname?p.name:spousesOf(p).map(sp=>sp.nickname).join(' & '))+'</small><div class="card-foot"><span>'+members.length+' ahli</span><span class="foot-dot">·</span><span>'+desc.length+' keturunan</span></div></div></button>'}).join('');
- return '<section class="heritage-hero"><div class="hero-copy"><div class="hero-kicker">Salasilah keluarga</div><h1>Satu akar.<br><em>Seribu cerita.</em></h1><p>Kenali asal usul kita, terokai setiap cabang dan sambung kisah The Sultan Family dari generasi ke generasi.</p><div class="hero-actions"><a class="btn primary" href="#cabang">Terokai keluarga</a>'+addButton()+'</div><div class="heritage-stats"><span><b>16</b> cabang</span><span class="stat-dot"></span><span><b>'+membersAll.length+'</b> ahli</span><span class="stat-dot"></span><span><b>'+generations+'</b> generasi</span></div></div><div class="hero-album"><div class="album-mat"><div class="album-label">Di sinilah segalanya bermula</div><div class="founders">'+founder(a)+'<span class="union" aria-label="Pasangan">♡</span>'+founder(b)+'</div><div class="album-note">Atuk &amp; Nenek · Generasi pertama</div></div></div></section><section id="cabang" class="branch-collection"><div class="collection-heading"><div><h2>16 cabang, satu keluarga.</h2><p>Pilih album keluarga dari anak sulung hingga anak bongsu.</p></div></div><div class="branch-grid">'+cards+'</div></section>';
+ return '<section class="heritage-hero"><div class="hero-copy"><div class="hero-kicker">Salasilah keluarga</div><h1>Satu akar.<br><em>Seribu cerita.</em></h1><p>Kenali asal usul kita, terokai setiap cabang dan sambung kisah The Sultan Family dari generasi ke generasi.</p><div class="hero-actions"><a class="btn primary" data-nav="tree" href="#tree">Terokai salasilah</a>'+addButton()+'</div><div class="heritage-stats"><span><b>16</b> cabang</span><span class="stat-dot"></span><span><b>'+membersAll.length+'</b> ahli</span><span class="stat-dot"></span><span><b>'+generations+'</b> generasi</span></div></div><div class="hero-album"><div class="album-mat"><div class="album-label">Di sinilah segalanya bermula</div><div class="founders">'+founder(a)+'<span class="union" aria-label="Pasangan">♡</span>'+founder(b)+'</div><div class="album-note">Atuk &amp; Nenek · Generasi pertama</div></div></div></section><section id="cabang" class="branch-collection"><div class="collection-heading"><div><h2>16 cabang, satu keluarga.</h2><p>Pilih album keluarga dari anak sulung hingga anak bongsu.</p></div></div><div class="branch-grid">'+cards+'</div></section>';
 }
 function nodeCard(p,b){if(!p||p.archived)return '';const cross=p.branch!==b&&p.branch!==0;return '<button class="node-card '+(cross?'cross':'')+'" data-profile="'+esc(p.id)+'">'+avatar(p)+'<div><strong>'+esc(p.nickname||p.name)+'</strong><small>'+(cross?esc(branchName(p.branch)):'G'+p.gen)+'</small></div></button>'}
 function familyNode(p,b,depth=0,seen=new Set()){
@@ -97,12 +98,23 @@ function accessPage(){if(!canReview())return page('Akses pengguna','Hanya pentad
  return '<div class="proposal"><h4>'+esc(r.display_name)+' '+tag(statusLabel(r.status),'sand')+'</h4><p>'+esc(r.email)+' · '+esc(branchName(r.branch)+(primary(r.branch)?.nickname?' — Keluarga '+primary(r.branch).nickname:''))+'</p><div class="actions">'+(r.status==='pending'?action('approve','Luluskan','primary')+action('reject','Tolak','outline'):r.status==='approved'?action('revoke','Tarik akses','danger'):action('approve','Luluskan semula','outline'))+'</div></div>';
  }).join(''):'<div class="empty"><strong>Tiada permohonan lagi</strong><p>Permohonan ahli yang telah mengesahkan email akan dipaparkan di sini.</p></div>')+'</div></section>'}
 function trashPage(){let list=state.people.filter(p=>p.archived);return page('Tong kitar semula','Rekod yang diarkibkan boleh dipulihkan oleh admin sahaja.')+'<section class="panel"><div class="panel-head"><div><h2>Rekod diarkibkan</h2><p>'+list.length+' ahli</p></div></div><div class="panel-body">'+(!canReview()?'<div class="empty"><strong>Akses admin diperlukan</strong><p>Hanya admin boleh mengarkibkan atau memulihkan rekod.</p></div>':list.length?'<div class="record-list">'+list.map(p=>'<div class="record"><div class="person-line">'+avatar(p)+'<div><strong>'+esc(p.name)+'</strong><small>'+esc(branchName(p.branch))+'</small></div></div><button class="btn outline sm" data-action="restore" data-id="'+esc(p.id)+'">Pulihkan</button></div>').join('')+'</div>':'<div class="empty"><strong>Tiada rekod diarkibkan</strong><p>Rekod yang dipadam daripada paparan akan kekal di sini untuk pemulihan.</p></div>')+'</div></section>'}
-const viewNames={tree:'Salasilah keluarga',directory:'Direktori ahli',overview:'Ringkasan',review:'Semakan rekod',trash:'Tong kitar semula',accounts:'Akses pengguna',myrequests:'Cadangan saya'};
+
+function radialPage(){
+ const p=primary(radialBranch), rootA=person('root-a'),rootB=person('root-b');
+ const nums=Array.from({length:16},(_,i)=>{const a=-Math.PI/2+i*Math.PI/8,n=i+1;return '<button class="radial-dot '+(n===radialBranch?'selected':'')+'" data-radial="'+n+'" style="--x:'+(50+40*Math.cos(a)).toFixed(2)+'%;--y:'+(50+40*Math.sin(a)).toFixed(2)+'%" aria-label="'+esc('Cabang '+pad(n)+' '+(primary(n)?.nickname||''))+'" aria-pressed="'+(n===radialBranch)+'">'+pad(n)+'</button>'}).join('');
+ const list=Array.from({length:16},(_,i)=>{const n=i+1,q=primary(n);return '<button class="branch-list-row" data-branch="'+n+'">'+avatar(q)+'<span><strong>'+esc(q?.nickname||branchName(n))+'</strong><small>Cabang '+pad(n)+' · '+branchPeople(n).length+' ahli</small></span><b>›</b></button>'}).join('');
+ return page('Salasilah keluarga','Pilih cabang keluarga untuk melihat keturunan.')+'<div class="tree-toggle"><button data-tree-mode="radial" aria-pressed="'+(treeMode==='radial')+'">Bulatan</button><button data-tree-mode="list" aria-pressed="'+(treeMode==='list')+'">Senarai</button></div>'+(treeMode==='list'?'<section class="branch-list-grid">'+list+'</section>':'<section class="radial-layout"><div class="radial-wheel">'+nums+'<div class="radial-center"><div class="radial-founders">'+avatar(rootA)+avatar(rootB)+'</div><strong>Atuk &amp; Nenek</strong><small>16 cabang</small></div></div><div class="radial-detail">'+avatar(p)+'<small>Cabang '+pad(radialBranch)+'</small><h2>'+esc(p?.nickname||branchName(radialBranch))+'</h2><p>'+branchPeople(radialBranch).length+' ahli keluarga</p><button class="btn primary" data-branch="'+radialBranch+'">Buka cabang ›</button></div></section>');
+}
+function accountPage(){
+ return page('Akaun','Urus akses dan rekod keluarga.')+'<section class="account-panel"><h2>'+esc(role==='admin'?'Admin':(primary(memberBranch)?.nickname||'Ahli keluarga'))+'</h2><p>'+esc(account?.email||'')+'</p><button class="btn primary" data-action="refreshui">Muat semula</button><button class="btn outline" data-nav="overview">Ringkasan keluarga</button>'+(role==='admin'?'<button class="btn outline" data-nav="accounts">Akses pengguna</button><button class="btn outline" data-nav="review">Semakan rekod</button><button class="btn outline" data-nav="trash">Tong kitar semula</button>':'<button class="btn outline" data-nav="myrequests">Permohonan saya</button>')+'<button class="btn outline" data-action="logoutui">Log keluar</button></section>';
+}
+
+const viewNames={home:'Utama',account:'Akaun',tree:'Salasilah keluarga',directory:'Direktori ahli',overview:'Ringkasan',review:'Semakan rekod',trash:'Tong kitar semula',accounts:'Akses pengguna',myrequests:'Cadangan saya'};
 function render(){
  if(!['admin','member'].includes(role)||$('#familyShell').hidden)return;
  if(role!=='admin'&&['review','trash','accounts'].includes(view))view='tree';
- $('#app').innerHTML=view==='tree'?(branch?branchPage():rootPage()):view==='directory'?directory():view==='overview'?overview():view==='review'?reviewPage():view==='accounts'?accessPage():view==='myrequests'?myRequestsPage():trashPage();
- $('#crumb').textContent=viewNames[view];$$('[data-nav]').forEach(x=>x.classList.toggle('active',x.dataset.nav===view));$('#pendingCount').textContent=state.requests.filter(x=>x.status==='pending').length;$('#accessCount').textContent=state.access.filter(x=>x.status==='pending').length;$('#manageMenu').hidden=role!=='admin';$('#myRequestsNav').hidden=role==='admin';$('#accountRole').textContent=role==='admin'?'Admin':memberBranch?'Ahli · '+(primary(memberBranch)?.nickname||branchName(memberBranch)):'Ahli · Paparan sahaja';
+ $('#app').innerHTML=view==='home'?rootPage():view==='account'?accountPage():view==='tree'?(branch?branchPage():radialPage()):view==='directory'?directory():view==='overview'?overview():view==='review'?reviewPage():view==='accounts'?accessPage():view==='myrequests'?myRequestsPage():trashPage();
+ $('#crumb').textContent=viewNames[view];$$('[data-nav]').forEach(x=>x.classList.toggle('active',x.dataset.nav===view));$('#pendingCount').textContent=state.requests.filter(x=>x.status==='pending').length;$('#accessCount').textContent=state.access.filter(x=>x.status==='pending').length;$('#manageMenu').hidden=role!=='admin';$('#myRequestsNav').hidden=role==='admin';$('#mobileAdd').hidden=!canAddBranch(0);$('#accountRole').textContent=role==='admin'?'Admin':memberBranch?'Ahli · '+(primary(memberBranch)?.nickname||branchName(memberBranch)):'Ahli · Paparan sahaja';
  if(view==='directory'){dirResults();$('#dirSearch').addEventListener('input',e=>{query=e.target.value;dirResults()});$('#dirBranch').addEventListener('change',e=>{filterBranch=e.target.value;dirResults()})}
 }
 function go(v){view=v;branch=0;zoom=1;query='';filterBranch='all';render();$('#sidebar').classList.remove('open');window.scrollTo({top:0,behavior:'instant'});history.replaceState(null,'','#'+v)}
@@ -191,7 +203,7 @@ function showForm({id='',prebranch=0,parent=''}={}){
   e.preventDefault();if(syncing||loadingPhoto||editorOpen)return;
   const val=q=>$(q).value.trim();let d={...draft,name:val('#fName'),nickname:val('#fNick')||val('#fName').split(' ')[0],year:val('#fYear'),father:val('#fFather'),mother:val('#fMother'),spouses:[...new Set($$('.spouse-select').map(el=>el.value).filter(Boolean))],branch:Number(val('#fBranch')),notes:val('#fNotes')};
   const submit=form.querySelector('button[type="submit"]');submit.disabled=true;syncing=true;
-  try{d=validate(d,old);if(pendingFile){d.photo=await uploadPhoto(pendingFile);pendingFile=null;draft.photo=d.photo}
+  try{d=validate(d,old);if(PREVIEW){toast('Preview sahaja — perubahan tidak disimpan.');return}if(pendingFile){d.photo=await uploadPhoto(pendingFile);pendingFile=null;draft.photo=d.photo}
     await commit(d,old);toast(old?'Profil dikemas kini.':'Ahli baharu ditambah.');
     closeModal();render();profile(d.id);
   }catch(ex){error(ex.message||'Tidak dapat menyimpan rekod.');}finally{syncing=false;submit.disabled=false;}
@@ -222,6 +234,7 @@ function validate(d,old){
  return d;
 }
 async function commit(d,old,requestId=null){
+ if(PREVIEW)throw Error('Preview sahaja.');
  if(role==='member')await dbWrite(db.rpc('family_member_save_profile',{p_profile:d,p_expected_updated_at:old?versions.get(old.id):null}));
  else await dbWrite(db.rpc('family_save_profile',{p_profile:d,p_expected_updated_at:old?versions.get(old.id):null,p_request_id:requestId}));
  await refreshState();return true;
@@ -236,7 +249,7 @@ async function handleAction(el){
  if(syncing)return;
  if(!['confirmarchive','requestarchive','restore','approve','reject','reviewaccess'].includes(a)){
   switch(a){
-   case 'close':closeModal();break;case 'allbranches':go('tree');break;
+   case 'close':closeModal();break;case 'refreshui':$('#refreshFamily').click();break;case 'logoutui':$('#signOut').click();break;case 'allbranches':go('tree');break;
    case 'add':showForm({prebranch:Number(el.dataset.prebranch)||0});break;
    case 'edit':showForm({id});break;case 'addchild':showForm({parent:id,prebranch:person(id)?.branch||0});break;
    case 'archive':archive(id);break;
@@ -245,6 +258,7 @@ async function handleAction(el){
    case 'zoomreset':zoom=1;render();break;
   }return;
  }
+ if(PREVIEW){toast('Preview sahaja — rekod tidak diubah.');return}
  if(a!=='requestarchive'&&!canReview())return;
  if(a==='requestarchive'&&(role!=='member'||!canEdit(person(id))))return;
  syncing=true;el.disabled=true;
@@ -271,7 +285,7 @@ async function handleAction(el){
   render();
  }catch(ex){toast(ex.message||'Perubahan gagal. Cuba sekali lagi.');}finally{syncing=false;el.disabled=false;}
 }
-document.addEventListener('click',e=>{if($('#familyShell').hidden)return;const n=e.target.closest('[data-nav]');if(n){e.preventDefault();go(n.dataset.nav);document.querySelector('.manage-menu')?.removeAttribute('open');return}const br=e.target.closest('[data-branch]');if(br){view='tree';branch=Number(br.dataset.branch);zoom=1;render();window.scrollTo({top:0,behavior:'instant'});return}const p=e.target.closest('[data-profile]');if(p){profile(p.dataset.profile);return}const a=e.target.closest('[data-action]');if(a){handleAction(a);return}if(e.target.id==='overlay')closeModal();if(!e.target.closest('.sidebar')&&!e.target.closest('#menu'))$('#sidebar').classList.remove('open')});
+document.addEventListener('click',e=>{if($('#familyShell').hidden)return;const radial=e.target.closest('[data-radial]');if(radial){radialBranch=Number(radial.dataset.radial);render();$('#app').querySelector('[data-radial="'+radialBranch+'"]')?.focus();return}const mode=e.target.closest('[data-tree-mode]');if(mode){treeMode=mode.dataset.treeMode;render();return}const n=e.target.closest('[data-nav]');if(n){e.preventDefault();go(n.dataset.nav);document.querySelector('.manage-menu')?.removeAttribute('open');return}const br=e.target.closest('[data-branch]');if(br){view='tree';branch=Number(br.dataset.branch);zoom=1;render();window.scrollTo({top:0,behavior:'instant'});return}const p=e.target.closest('[data-profile]');if(p){profile(p.dataset.profile);return}const a=e.target.closest('[data-action]');if(a){handleAction(a);return}if(e.target.id==='overlay')closeModal();if(!e.target.closest('.sidebar')&&!e.target.closest('#menu'))$('#sidebar').classList.remove('open')});
 $('#globalSearch').addEventListener('click',()=>{go('directory');$('#dirSearch').focus()});
 $('#menu').addEventListener('click',()=>$('#sidebar').classList.toggle('open'));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#modalRoot').innerHTML)closeModal();else $('#sidebar').classList.remove('open')}if(e.key==='Tab'&&$('#modalRoot').innerHTML){const els=$$('#modalRoot button:not(:disabled),#modalRoot input:not(:disabled),#modalRoot select:not(:disabled),#modalRoot textarea:not(:disabled)').filter(x=>x.offsetParent!==null);if(els.length){if(e.shiftKey&&document.activeElement===els[0]){e.preventDefault();els.at(-1).focus()}else if(!e.shiftKey&&document.activeElement===els.at(-1)){e.preventDefault();els[0].focus()}}}});
@@ -352,6 +366,7 @@ async function authenticate(event){
  const mode=authMode,btn=event.target.querySelector('button[type="submit"]');btn.disabled=true;
  const val=id=>$(id)?.value||'';
  try{
+  if(PREVIEW&&mode!=='login')throw Error('Untuk daftar atau reset kata laluan, gunakan laman asal.');
   if(mode==='signup'){
    const email=val('#email').trim(),password=val('#password'),name=val('#displayName').trim(),branch=Number(val('#registerBranch'));
    if(name.length<2||branch<1||branch>16)throw Error('Isi nama dan pilih cabang.');
@@ -373,6 +388,7 @@ async function authenticate(event){
 }
 // Never allow an access application to fall back to an anonymous REST request.
 async function submitAccessRequest(name,branch){
+ if(PREVIEW)throw Error('Mohon akses menggunakan laman asal.');
  if(name.length<2||name.length>100||!Number.isInteger(branch)||branch<1||branch>16)throw Error('Isi nama penuh dan pilih cabang keluarga.');
  const expectedId=account?.id;
  const {data:sessionData,error:sessionError}=await db.auth.getSession();
@@ -425,6 +441,7 @@ async function hydratePhotos(people,requests){
  }
 }
 async function uploadPhoto(blob){
+ if(PREVIEW)throw Error('Preview sahaja.');
  if(!account||!['admin','member'].includes(role))throw Error('Akses upload tidak dibenarkan');
  const path=account.id+'/'+uid()+'.jpg';
  await dbWrite(db.storage.from('family-photos').upload(path,blob,{contentType:'image/jpeg',upsert:false,cacheControl:'60'}));
@@ -469,7 +486,7 @@ async function openSession(session){
   await refreshState();if(epoch!==sessionEpoch){clearFamily();return}
   if(!state.people.length)throw Error('Data keluarga belum tersedia atau akses telah ditarik balik.');
   gate.hidden=true;shell.hidden=false;
-  const hash=location.hash.slice(1);view=viewNames[hash]?hash:'tree';render();
+  const hash=location.hash.slice(1);view=viewNames[hash]?hash:'home';render();
  }catch(e){
   if(epoch!==sessionEpoch)return;
   if($('#requestAccessForm')||$('#checkAccess'))return;
