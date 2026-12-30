@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f6f0e5">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://djokfocwgtzrvbqkaabq.supabase.co; connect-src 'self' https://djokfocwgtzrvbqkaabq.supabase.co; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self';">
+<title>The Sultan Family — Our Roots, Our Legacy</title>
+<meta name="description" content="Album keluarga peribadi">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<a class="skip" href="#main">Ke kandungan</a>
+<section id="authGate" class="auth-gate">
+  <div class="auth-art"><div class="auth-art-inner"><span class="emblem auth-emblem"><b>SF</b></span><h1>Satu akar.<br><em>Seribu cerita.</em></h1><p>Warisan yang kita pelihara bersama, dari generasi ke generasi.</p><div class="auth-art-rule"></div><div class="auth-motto">THE SULTAN FAMILY<br><small>OUR ROOTS, OUR LEGACY</small></div></div></div>
+  <div class="auth-side"><div class="auth-panel">
+    <div class="auth-brand"><span class="emblem"><b>SF</b></span><div><strong>The Sultan Family</strong><small>Album keluarga peribadi</small></div></div>
+    <div id="authContent"><h2>Sedang memuatkan…</h2><p>Sila tunggu sementara kami mengesahkan sesi.</p></div>
+  </div></div>
+</section>
+<div class="shell" id="familyShell" hidden>
+<header class="sidebar heritage-header" id="sidebar">
+  <div class="masthead">
+    <a class="brand" href="#tree" aria-label="The Sultan Family" data-nav="tree">
+      <span class="emblem"><b>SF</b></span>
+      <div><strong>The Sultan Family</strong><span>OUR ROOTS, OUR LEGACY</span></div>
+    </a>
+    <div class="top-actions"><button class="search-trigger" id="globalSearch" aria-label="Cari ahli"><span class="magnify"></span><span>Cari ahli</span></button><span id="accountRole" class="account-role"></span><button id="refreshFamily" class="btn outline sm" title="Muat semula data">Muat semula</button><button id="signOut" class="btn outline sm">Log keluar</button></div>
+  </div>
+  <div class="heritage-nav">
+    <nav id="nav" aria-label="Navigasi keluarga">
+      <button data-nav="tree" class="navitem active">Salasilah</button>
+      <button data-nav="directory" class="navitem">Ahli keluarga</button>
+      <button data-nav="overview" class="navitem">Ringkasan</button>
+      <button data-nav="myrequests" id="myRequestsNav" class="navitem">Cadangan saya</button>
+    </nav>
+    <details class="manage-menu" id="manageMenu" hidden><summary>Urus rekod</summary>
+      <nav aria-label="Pengurusan rekod">
+        <button data-nav="accounts" class="navitem">Akses pengguna <span id="accessCount" class="navcount">0</span></button>
+        <button data-nav="review" class="navitem">Semakan rekod <span id="pendingCount" class="navcount">0</span></button>
+        <button data-nav="trash" class="navitem">Tong kitar semula</button>
+      </nav>
+    </details>
+  </div>
+  <button class="sr-only" id="menu" aria-hidden="true" tabindex="-1">Menu</button>
+</header>
+<div class="body">
+  <main id="main" tabindex="-1">
+    <span class="sr-only" id="crumb">Salasilah keluarga</span>
+    <div class="demo-banner"><span class="demo-dot"></span><div><strong>Arkib keluarga peribadi</strong> · Rekod disimpan dengan akses ahli yang diluluskan.</div></div>
+    <div id="app"></div>
+    <footer><span>The Sultan Family · Riang Ria Raya 2027</span><span>Salasilah keluarga · Arkib peribadi</span></footer>
+  </main>
+</div>
+</div>
+<div id="modalRoot"></div><div id="toast" role="status" aria-live="polite"></div>
+<noscript>Aktifkan JavaScript untuk menggunakan album keluarga ini.</noscript>
+<script src="./vendor/supabase.min.js"></script>
+<script type="module" src="./app.js"></script>
+</body></html>
