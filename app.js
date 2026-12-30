@@ -23,9 +23,28 @@ const canEdit=p=>p&&!p.archived&&['admin','member'].includes(role);
 const canReview=()=>role==='admin';
 const label=p=>p?.gen===1?'Generasi 1':hasLineage(p)?'Generasi '+p.gen:'Pasangan · G'+p.gen;
 function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),3500)}
-function avatar(p,cls=''){
- const v=(p?.branch||0)%6;const src=photoUrls.get(p?.photo)||'';
- return '<span class="avatar p'+v+' '+cls+'" aria-hidden="true">'+(src?'<img alt="" loading="lazy" referrerpolicy="no-referrer" src="'+esc(src)+'">':esc(initials(p?.name)))+'</span>';
+// A crop is presentation metadata, not a replacement for the uploaded photo.
+const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
+function safeCrop(raw){
+ if(!raw||typeof raw!=='object')return null;
+ const ratio=Number(raw.ratio),zoom=Number(raw.zoom),x=Number(raw.x),y=Number(raw.y);
+ if(![ratio,zoom,x,y].every(Number.isFinite)||ratio<.01||ratio>100)return null;
+ return {ratio,zoom:clamp(zoom,1,12),x:clamp(x,0,1),y:clamp(y,0,1)};
+}
+function cropVars(raw){
+ const c=safeCrop(raw);if(!c)return '';
+ const w1=(100*c.zoom).toFixed(4), w2=(100*c.zoom*c.ratio).toFixed(4);
+ const h1=(100*c.zoom/c.ratio).toFixed(4), h2=w1;
+ return '--cw:min('+w1+'cqw,'+w2+'cqh);--ch:min('+h1+'cqw,'+h2+'cqh);--cx:'+c.x.toFixed(5)+';--cy:'+c.y.toFixed(5)+';--posx:'+(c.x*100).toFixed(3)+'%;--posy:'+(c.y*100).toFixed(3)+'%';
+}
+function photoMarkup(src,crop,alt=''){
+ const attrs=' alt="'+esc(alt)+'" referrerpolicy="no-referrer" draggable="false" src="'+esc(src)+'"';
+ if(!safeCrop(crop))return '<img loading="lazy"'+attrs+'>';
+ return '<span class="crop-image" style="'+cropVars(crop)+'"><img'+attrs+'></span>';
+}
+function avatar(p,cls='',overrideSrc=''){
+ const v=(p?.branch||0)%6;const src=overrideSrc||photoUrls.get(p?.photo)||'';
+ return '<span class="avatar p'+v+' '+cls+'" aria-hidden="true">'+(src?photoMarkup(src,p?.photoCrop):esc(initials(p?.name)))+'</span>';
 }
 const tag=(text,style='')=>'<span class="tag '+style+'">'+esc(text)+'</span>';
 function metrics(){const a=active(),lineage=a.filter(p=>p.gen>1&&hasLineage(p));const gens=new Set(a.map(p=>p.gen));return '<div class="summary-cards">'+metric('Cabang keluarga',16,'♧','Daripada generasi pertama')+metric('Ahli berdaftar',a.length,'▦','Termasuk pasangan')+metric('Keturunan',lineage.length,'♙','Anak, cucu dan cicit')+metric('Generasi',Math.max(...gens,0),'◫','Dalam rekod semasa')+'</div>'}
@@ -68,7 +87,7 @@ function reviewPage(){const pending=state.requests.filter(r=>r.status==='pending
  const old=person(r.data.id), d=r.data;
  const info=(k,v)=>'<div><small>'+esc(k)+'</small>'+esc(v||'Tidak dinyatakan')+'</div>';
  const photo=photoUrls.get(d.photo);
- return '<div class="proposal"><h4>'+esc(d.name)+'</h4><p>'+esc(r.type==='add'?'Permintaan tambah ahli':'Permintaan kemas kini')+' · '+esc(r.by)+'</p>'+(photo?'<img referrerpolicy="no-referrer" class="request-photo" alt="Gambar cadangan" src="'+esc(photo)+'">':'')+'<div class="request-diff"><div><strong>Rekod asal</strong>'+(old?info('Nama',old.name)+info('Panggilan',old.nickname)+info('Bapa',named(old.father))+info('Ibu',named(old.mother))+info('Pasangan',spouseNames(old))+info('Tahun lahir',old.year)+info('Catatan',old.notes):'<p>Ahli baharu</p>')+'</div><div><strong>Cadangan</strong>'+info('Nama',d.name)+info('Panggilan',d.nickname)+info('Bapa',named(d.father))+info('Ibu',named(d.mother))+info('Pasangan',spouseNames(d))+info('Tahun lahir',d.year)+info('Catatan',d.notes)+'</div></div><div class="actions"><button class="btn primary sm" data-action="approve" data-request="'+esc(r.id)+'">Luluskan</button><button class="btn outline sm" data-action="reject" data-request="'+esc(r.id)+'">Tolak</button></div></div>';
+ return '<div class="proposal"><h4>'+esc(d.name)+'</h4><p>'+esc(r.type==='add'?'Permintaan tambah ahli':'Permintaan kemas kini')+' · '+esc(r.by)+'</p>'+(photo?'<div class="request-image">'+avatar(d,'review-photo')+'</div>':'')+'<div class="request-diff"><div><strong>Rekod asal</strong>'+(old?info('Nama',old.name)+info('Panggilan',old.nickname)+info('Bapa',named(old.father))+info('Ibu',named(old.mother))+info('Pasangan',spouseNames(old))+info('Tahun lahir',old.year)+info('Catatan',old.notes):'<p>Ahli baharu</p>')+'</div><div><strong>Cadangan</strong>'+info('Nama',d.name)+info('Panggilan',d.nickname)+info('Bapa',named(d.father))+info('Ibu',named(d.mother))+info('Pasangan',spouseNames(d))+info('Tahun lahir',d.year)+info('Catatan',d.notes)+'</div></div><div class="actions"><button class="btn primary sm" data-action="approve" data-request="'+esc(r.id)+'">Luluskan</button><button class="btn outline sm" data-action="reject" data-request="'+esc(r.id)+'">Tolak</button></div></div>';
  }).join(''):'<div class="empty"><strong>Tiada permintaan menunggu</strong><p>Cadangan ahli akan disenaraikan di sini.</p></div>')+'</div></section>'}
 function myRequestsPage(){const own=state.requests.filter(r=>r.createdBy===account?.id);return page('Cadangan saya','Jejaki status rekod yang dihantar.')+'<section class="panel"><div class="panel-body">'+(own.length?own.map(r=>'<div class="record"><div><strong>'+esc(r.data.name)+'</strong><div><small>'+esc(r.type==='add'?'Tambah ahli':'Edit profil')+'</small></div></div>'+tag(statusLabel(r.status),'sand')+'</div>').join(''):'<div class="empty"><strong>Belum ada cadangan</strong><p>Pilih profil ahli untuk menghantar kemas kini.</p></div>')+'</div></section>'}
 function accessPage(){if(!canReview())return page('Akses pengguna','Hanya pentadbir boleh mengurus akses.');return page('Akses pengguna','Luluskan permohonan ahli keluarga dan urus akses mereka.')+'<section class="panel"><div class="panel-head"><div><h2>Akaun keluarga</h2><p>'+state.access.filter(r=>r.status==='pending').length+' menunggu kelulusan</p></div></div><div class="panel-body">'+(state.access.length?state.access.map(r=>{
@@ -101,21 +120,70 @@ function showForm({id='',prebranch=0,parent=''}={}){
  let draft=old?{...old}:{id:uid(),name:'',nickname:'',father:'',mother:'',spouses:[],branch:prebranch||0,gen:0,year:'',gender:'',photo:'',notes:'',archived:false};
  const par=person(parent);if(par){draft.branch=par.branch;const partners=spousesOf(par);const other=partners.length===1?partners[0].id:'';if(par.gender==='f'||par.id==='root-b'){draft.mother=par.id;draft.father=other}else if(par.gender==='m'){draft.father=par.id;draft.mother=other}else{draft.father='';draft.mother=''}}
  const prefix=old?'Edit profil':'Tambah ahli keluarga';
- openModal(prefix,role==='admin'?'Sambungkan ahli kepada profil keluarga sedia ada.':'Perubahan akan dihantar kepada admin untuk kelulusan.','<form id="memberForm"><div class="form-grid">'+field('Gambar profil','<div class="photo-row"><div id="photoPreview">'+avatar(draft)+'</div><label class="btn outline filebtn">Pilih foto<input type="file" accept="image/jpeg,image/png,image/webp" id="photoInput"></label></div>','Pilihan. Foto disimpan dalam storan keluarga private. Pastikan mendapat persetujuan sebelum memuat naik.','full')+field('Nama penuh *','<input id="fName" required maxlength="100" value="'+esc(draft.name)+'" placeholder="Nama penuh">','','full')+field('Nama panggilan','<input id="fNick" maxlength="40" value="'+esc(draft.nickname)+'" placeholder="Nama panggilan">')+field('Tahun lahir','<input id="fYear" type="number" min="1800" max="2027" value="'+esc(draft.year)+'" placeholder="Contoh: 1990">')+field('Bapa','<select id="fFather">'+options(draft.father,draft.id)+'</select>','Pilih profil sedia ada jika diketahui.')+field('Ibu','<select id="fMother">'+options(draft.mother,draft.id)+'</select>','Pilih profil sedia ada jika diketahui.')+field('Pasangan','<div id="spouseRows">'+(spouseIds(draft).length?spouseIds(draft).map(sp=>spouseRow(sp,draft.id)).join(''):spouseRow('',draft.id))+'</div><button type="button" class="btn outline sm" id="addSpouseRow">＋ Tambah pasangan</button>','Pilih profil sedia ada; boleh tambah lebih daripada seorang pasangan.','full')+field('Cabang keluarga','<select id="fBranch"><option value="0">Tentukan melalui hubungan</option>'+Array.from({length:16},(_,i)=>'<option value="'+(i+1)+'" '+(draft.branch===i+1?'selected':'')+'>'+branchName(i+1)+' · '+esc(primary(i+1)?.nickname||'')+'</option>').join('')+'</select>','Jika ibu dan bapa daripada dua cabang, pilih satu cabang utama.')+field('Catatan','<textarea id="fNotes" maxlength="500" placeholder="Maklumat tambahan (pilihan)">'+esc(draft.notes)+'</textarea>','','full')+'</div><div id="formError" class="form-error" role="alert"></div><div class="form-footer"><button type="button" class="btn outline" data-action="close">Batal</button><button class="btn primary" type="submit">'+(role==='admin'?'Simpan rekod':'Hantar untuk kelulusan')+'</button></div></form>');
- const form=$('#memberForm'); let pendingFile=null,loadingPhoto=false;
+ openModal(prefix,role==='admin'?'Sambungkan ahli kepada profil keluarga sedia ada.':'Perubahan akan dihantar kepada admin untuk kelulusan.','<form id="memberForm"><div class="form-grid">'+field('Gambar profil','<div class="photo-row"><div id="photoPreview">'+avatar(draft)+'</div><div class="photo-choices"><label class="btn outline filebtn">Pilih foto<input type="file" accept="image/jpeg,image/png,image/webp" id="photoInput"></label><button type="button" id="adjustPhoto" class="btn outline" '+(draft.photo?'':'hidden')+'>Laraskan gambar</button></div></div><section id="photoEditor" class="photo-editor" hidden aria-label="Editor gambar"><div class="photo-editor-heading"><strong>Laraskan gambar</strong><small>Seret gambar supaya wajah berada dalam bingkai.</small></div><div id="cropStage" class="crop-stage" tabindex="0" aria-label="Preview gambar. Seret atau guna kekunci anak panah untuk melaras kedudukan."></div><div class="crop-controls"><label for="cropZoom">Zoom <output id="zoomValue"></output></label><input id="cropZoom" type="range" min="1" max="6" step="0.02" value="1"><div class="crop-presets"><button id="fitPhoto" type="button" class="btn outline sm">Muat penuh</button><button id="fillPhoto" type="button" class="btn outline sm">Isi bingkai</button><button id="resetPhoto" type="button" class="btn outline sm">Reset</button></div></div><div class="crop-actions"><button type="button" class="btn outline sm" id="cancelCrop">Batal</button><button type="button" class="btn primary sm" id="applyCrop">Gunakan kedudukan</button></div></section>','Pilihan. Foto disimpan dalam storan keluarga private. Pastikan mendapat persetujuan sebelum memuat naik.','full')+field('Nama penuh *','<input id="fName" required maxlength="100" value="'+esc(draft.name)+'" placeholder="Nama penuh">','','full')+field('Nama panggilan','<input id="fNick" maxlength="40" value="'+esc(draft.nickname)+'" placeholder="Nama panggilan">')+field('Tahun lahir','<input id="fYear" type="number" min="1800" max="2027" value="'+esc(draft.year)+'" placeholder="Contoh: 1990">')+field('Bapa','<select id="fFather">'+options(draft.father,draft.id)+'</select>','Pilih profil sedia ada jika diketahui.')+field('Ibu','<select id="fMother">'+options(draft.mother,draft.id)+'</select>','Pilih profil sedia ada jika diketahui.')+field('Pasangan','<div id="spouseRows">'+(spouseIds(draft).length?spouseIds(draft).map(sp=>spouseRow(sp,draft.id)).join(''):spouseRow('',draft.id))+'</div><button type="button" class="btn outline sm" id="addSpouseRow">＋ Tambah pasangan</button>','Pilih profil sedia ada; boleh tambah lebih daripada seorang pasangan.','full')+field('Cabang keluarga','<select id="fBranch"><option value="0">Tentukan melalui hubungan</option>'+Array.from({length:16},(_,i)=>'<option value="'+(i+1)+'" '+(draft.branch===i+1?'selected':'')+'>'+branchName(i+1)+' · '+esc(primary(i+1)?.nickname||'')+'</option>').join('')+'</select>','Jika ibu dan bapa daripada dua cabang, pilih satu cabang utama.')+field('Catatan','<textarea id="fNotes" maxlength="500" placeholder="Maklumat tambahan (pilihan)">'+esc(draft.notes)+'</textarea>','','full')+'</div><div id="formError" class="form-error" role="alert"></div><div class="form-footer"><button type="button" class="btn outline" data-action="close">Batal</button><button class="btn primary" type="submit">'+(role==='admin'?'Simpan rekod':'Hantar untuk kelulusan')+'</button></div></form>');
+ const form=$('#memberForm'); let pendingFile=null,loadingPhoto=false,pendingPreview='',editorOpen=false,candidateFile=null,candidateSrc='',workingCrop=null,originalCrop=null,drag=null;
+ const submitBtn=form.querySelector('button[type="submit"]');
+ const stage=$('#cropStage'), editor=$('#photoEditor'), zoomInput=$('#cropZoom');
+ const syncPhotoButtons=()=>{submitBtn.disabled=loadingPhoto||editorOpen||syncing;$('#adjustPhoto').hidden=!(draft.photo||pendingFile);$('#photoInput').disabled=loadingPhoto||editorOpen;$('#adjustPhoto').disabled=loadingPhoto||editorOpen};
+ const cropMax=ratio=>Math.min(12,Math.max(4,Math.max(ratio,1/ratio)*2));
+ const fillZoom=ratio=>Math.min(cropMax(ratio),Math.max(ratio,1/ratio));
+ const centerCrop=(ratio,zoom)=>({ratio,zoom,x:.5,y:.5});
+ const cropDimensions=()=>{const rect=stage.getBoundingClientRect(),c=workingCrop;const w=Math.min(rect.width,rect.height*c.ratio)*c.zoom;return {w,h:w/c.ratio,rect}};
+ const boundCrop=()=>{const {w,h,rect}=cropDimensions();if(!w||!h)return;
+   const bound=(value,frame,image)=>image<=frame ? .5 : clamp(value,frame/(2*image),1-frame/(2*image));
+   workingCrop.x=bound(workingCrop.x,rect.width,w);workingCrop.y=bound(workingCrop.y,rect.height,h);
+ };
+ const drawCrop=()=>{
+   if(!workingCrop)return;boundCrop();
+   const imgWrap=stage.querySelector('.crop-image');
+   if(imgWrap)imgWrap.setAttribute('style',cropVars(workingCrop));else stage.innerHTML=photoMarkup(candidateSrc,workingCrop,'Pratonton foto');
+   zoomInput.value=String(workingCrop.zoom);$('#zoomValue').textContent=Math.round(workingCrop.zoom*100)+'%';
+ };
+ const moveCrop=(dx,dy)=>{if(!workingCrop)return;const {w,h}=cropDimensions();if(!w||!h)return;workingCrop.x-=dx/w;workingCrop.y-=dy/h;drawCrop()};
+ const openCrop=(src,ratio,file,previous=null)=>{
+   const c=safeCrop(previous);candidateSrc=src;candidateFile=file;
+   workingCrop=c?{...c,ratio}:centerCrop(ratio,file?1:fillZoom(ratio));
+   workingCrop.zoom=clamp(workingCrop.zoom,1,cropMax(ratio));
+   originalCrop={...workingCrop};editorOpen=true;editor.hidden=false;stage.replaceChildren();zoomInput.max=String(cropMax(ratio));drawCrop();syncPhotoButtons();
+   stage.focus({preventScroll:true});
+ };
+ const closeCrop=()=>{editorOpen=false;editor.hidden=true;workingCrop=null;originalCrop=null;candidateFile=null;candidateSrc='';drag=null;stage.replaceChildren();$('#photoInput').value='';syncPhotoButtons()};
+ const refreshPreview=()=>{$('#photoPreview').innerHTML=avatar(draft,'',pendingPreview)};
+ stage.addEventListener('pointerdown',e=>{if(!editorOpen||e.button!==0&&e.pointerType==='mouse')return;drag={id:e.pointerId,x:e.clientX,y:e.clientY};stage.setPointerCapture?.(e.pointerId);stage.classList.add('dragging');e.preventDefault()});
+ stage.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;moveCrop(e.clientX-drag.x,e.clientY-drag.y);drag.x=e.clientX;drag.y=e.clientY});
+ const endDrag=e=>{if(drag?.id===e.pointerId){drag=null;stage.classList.remove('dragging')}};
+ stage.addEventListener('pointerup',endDrag);stage.addEventListener('pointercancel',endDrag);stage.addEventListener('lostpointercapture',endDrag);
+ stage.addEventListener('keydown',e=>{const n=e.shiftKey?24:8;const direction={ArrowLeft:[-n,0],ArrowRight:[n,0],ArrowUp:[0,-n],ArrowDown:[0,n]}[e.key];if(direction){e.preventDefault();moveCrop(...direction)}});
+ zoomInput.addEventListener('input',()=>{if(workingCrop){workingCrop.zoom=Number(zoomInput.value);drawCrop()}});
+ $('#fitPhoto').addEventListener('click',()=>{if(workingCrop){workingCrop=centerCrop(workingCrop.ratio,1);drawCrop()}});
+ $('#fillPhoto').addEventListener('click',()=>{if(workingCrop){workingCrop=centerCrop(workingCrop.ratio,fillZoom(workingCrop.ratio));drawCrop()}});
+ $('#resetPhoto').addEventListener('click',()=>{if(workingCrop&&originalCrop){workingCrop={...originalCrop};drawCrop()}});
+ $('#cancelCrop').addEventListener('click',closeCrop);
+ $('#applyCrop').addEventListener('click',()=>{const c=safeCrop(workingCrop);if(!c)return;draft.photoCrop=c;if(candidateFile){pendingFile=candidateFile;pendingPreview=candidateSrc}refreshPreview();closeCrop()});
  $('#addSpouseRow').addEventListener('click',()=>$('#spouseRows').insertAdjacentHTML('beforeend',spouseRow('',draft.id)));
  $('#spouseRows').addEventListener('click',e=>{const b=e.target.closest('.remove-spouse');if(b)b.closest('.spouse-row').remove()});
  const error=msg=>{const e=$('#formError');e.textContent=msg;e.classList.add('show')};
+ // Resize and strip file metadata, but never crop the stored source.
+ function imageRatio(src){return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(clamp(img.naturalWidth/img.naturalHeight,.01,100));img.onerror=()=>reject(Error('Gambar tidak dapat dimuatkan. Cuba muat semula rekod.'));img.src=src})}
+ $('#adjustPhoto').addEventListener('click',async()=>{
+   if(!draft.photo&&!pendingFile||editorOpen||loadingPhoto)return;
+   loadingPhoto=true;syncPhotoButtons();
+   try{let src=pendingPreview;
+    if(!src){const {data,error:photoError}=await db.storage.from('family-photos').createSignedUrl(draft.photo,300);if(photoError)throw photoError;src=validPhotoUrl(data?.signedUrl);if(!src)throw Error('Gambar tidak tersedia');photoUrls.set(draft.photo,src)}
+    const ratio=await imageRatio(src);if(!form.isConnected)return;openCrop(src,ratio,pendingFile,draft.photoCrop);
+   }catch(ex){if(form.isConnected)error(ex.message||'Gambar tidak dapat dimuatkan.')}finally{loadingPhoto=false;if(form.isConnected)syncPhotoButtons()}
+ });
  $('#photoInput').addEventListener('change',async e=>{
   const file=e.target.files[0];if(!file)return;
-  if(file.size>12*1024*1024){error('Sila pilih foto kurang daripada 12 MB.');return}
-  if(!/^image\/(jpeg|png|webp)$/.test(file.type)){error('Gunakan gambar JPEG, PNG atau WebP.');return}
-  loadingPhoto=true;
-  try{const bitmap=await createImageBitmap(file);let canvas=document.createElement('canvas');let scale=Math.min(1,720/Math.max(bitmap.width,bitmap.height));canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);pendingFile=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.86));bitmap.close();if(!pendingFile)throw Error('Foto tidak dapat dibaca');const preview=canvas.toDataURL('image/jpeg',.86);$('#photoPreview').innerHTML='<span class="avatar p0"><img alt="Pratonton foto" src="'+esc(preview)+'"></span>'}catch{error('Foto tidak dapat dibaca. Cuba pilih fail lain.')}finally{loadingPhoto=false}
+  if(file.size>12*1024*1024){error('Sila pilih foto kurang daripada 12 MB.');e.target.value='';return}
+  if(!/^image\/(jpeg|png|webp)$/.test(file.type)){error('Gunakan gambar JPEG, PNG atau WebP.');e.target.value='';return}
+  loadingPhoto=true;syncPhotoButtons();
+  try{const bitmap=await createImageBitmap(file);let canvas=document.createElement('canvas');let scale=Math.min(1,720/Math.max(bitmap.width,bitmap.height));canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.86));if(!blob)throw Error('Foto tidak dapat dibaca');const preview=canvas.toDataURL('image/jpeg',.86);if(!form.isConnected)return;openCrop(preview,clamp(canvas.width/canvas.height,.01,100),blob);
+  }catch{if(form.isConnected)error('Foto tidak dapat dibaca. Cuba pilih fail lain.')}finally{loadingPhoto=false;if(form.isConnected)syncPhotoButtons()}
  });
  $('#fName').addEventListener('input',()=>{let n=$('#fName').value;let duplicate=active().find(p=>p.id!==draft.id&&p.branch===Number($('#fBranch').value)&&normalize(p.name)===normalize(n));if(duplicate){error('Nama ini sudah wujud. Semak profil sedia ada sebelum menambah.')}else{$('#formError').classList.remove('show')}});
  form.addEventListener('submit',async e=>{
-  e.preventDefault();if(syncing||loadingPhoto)return;
+  e.preventDefault();if(syncing||loadingPhoto||editorOpen)return;
   const val=q=>$(q).value.trim();let d={...draft,name:val('#fName'),nickname:val('#fNick')||val('#fName').split(' ')[0],year:val('#fYear'),father:val('#fFather'),mother:val('#fMother'),spouses:[...new Set($$('.spouse-select').map(el=>el.value).filter(Boolean))],branch:Number(val('#fBranch')),notes:val('#fNotes')};
   const submit=form.querySelector('button[type="submit"]');submit.disabled=true;syncing=true;
   try{d=validate(d,old);if(pendingFile){d.photo=await uploadPhoto(pendingFile);pendingFile=null;draft.photo=d.photo}
@@ -127,7 +195,7 @@ function showForm({id='',prebranch=0,parent=''}={}){
 
 }
 function validate(d,old){
- d={...d,spouses:[...new Set(spouseIds(d))]};delete d.spouse;if(!d.name||d.name.length<2)throw new Error('Masukkan nama penuh.');
+ d={...d,spouses:[...new Set(spouseIds(d))]};if(d.photoCrop){const c=safeCrop(d.photoCrop);if(!c)throw new Error('Tetapan gambar tidak sah.');d.photoCrop=c}delete d.spouse;if(!d.name||d.name.length<2)throw new Error('Masukkan nama penuh.');
  if(active().some(p=>p.id!==d.id&&p.branch===d.branch&&normalize(p.name)===normalize(d.name)))throw new Error('Nama ini sudah berdaftar dalam cabang ini. Semak profil sedia ada.');
  if([d.father,d.mother,...d.spouses].includes(d.id))throw new Error('Hubungan tidak boleh merujuk kepada diri sendiri.');
  if(d.father&&d.father===d.mother)throw new Error('Bapa dan ibu perlu rekod yang berbeza.');
