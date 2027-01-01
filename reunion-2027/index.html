@@ -139,10 +139,10 @@
 <section class="countdown"><h2>Menghitung hari</h2><div class="digits"><div><strong id="days">—</strong><span>Hari</span></div><div><strong id="hours">—</strong><span>Jam</span></div><div><strong id="mins">—</strong><span>Minit</span></div><div><strong id="secs">—</strong><span>Saat</span></div></div><div class="small">Kami menanti kehadiran anda</div></section>
 <section class="section"><div class="eyebrow">Atur cara</div><h2>Riang sepanjang hari</h2><p id="agendaPending">Atur cara majlis akan dikemas kini kemudian.</p><ul class="agenda" id="agendaList"></ul></section>
 <section id="rsvp" class="section jump"><div class="eyebrow">Jumpa di sana</div><h2>Kau datang tak?</h2><p class="section-intro">Seorang wakil sahaja bagi setiap isi rumah. Maklumkan bilangan yang akan hadir supaya persediaan majlis lebih mudah.</p>
-<div id="accessMessage" class="formcard" role="status">Sedang menyemak jemputan…</div><form id="rsvpForm" class="formcard" hidden><div class="field"><label for="name">Nama wakil keluarga</label><input id="name" name="name" required autocomplete="name" maxlength="80" placeholder="Nama wakil isi rumah"></div><div class="field"><label for="branch">Cabang keluarga</label><select id="branch" name="branch" disabled><option value="">Pilih cabang keluarga</option></select></div>
+<div id="accessMessage" class="formcard" role="status">Sedang menyemak jemputan…</div><form id="rsvpForm" class="formcard" hidden><div class="field"><label for="name">Nama wakil keluarga</label><input id="name" name="name" required autocomplete="name" maxlength="80" placeholder="Nama wakil isi rumah"></div><div class="field"><label for="branch">Cabang keluarga</label><select id="branch" name="branch" required><option value="">Pilih cabang keluarga</option></select></div>
 <fieldset><legend>Kehadiran</legend><div class="choices"><label class="choice"><input type="radio" name="status" value="yes" checked> Insya-Allah hadir</label><label class="choice"><input type="radio" name="status" value="no"> Tidak dapat hadir</label><label class="choice"><input type="radio" name="status" value="maybe"> Belum pasti</label></div></fieldset>
 <div id="counters"><div class="counter-row"><div class="counter"><label>Dewasa (termasuk wakil)</label><div class="stepper"><button type="button" data-count="adult" data-delta="-1" aria-label="Kurangkan dewasa">−</button><output id="adult">1</output><button type="button" data-count="adult" data-delta="1" aria-label="Tambah dewasa">+</button></div></div><div class="counter"><label>Kanak-kanak</label><div class="stepper"><button type="button" data-count="child" data-delta="-1" aria-label="Kurangkan kanak-kanak">−</button><output id="child">0</output><button type="button" data-count="child" data-delta="1" aria-label="Tambah kanak-kanak">+</button></div></div></div><div class="total"><span>Jumlah kehadiran</span><strong><span id="total">1</span> orang</strong></div></div>
-<button class="btn wide" type="submit" id="submitBtn">Sahkan kehadiran</button><div class="message" id="msg" role="status"></div><p class="demo-note">Gunakan link jemputan yang sama jika ingin mengemas kini kehadiran.</p>
+<button class="btn wide" type="submit" id="submitBtn">Sahkan kehadiran</button><div class="message" id="msg" role="status"></div><p class="demo-note">Satu RSVP bagi setiap isi rumah. Untuk mengemas kini, buka link yang sama menggunakan browser dan peranti yang sama.</p>
 </form></section>
 
 </main>
@@ -163,10 +163,12 @@ const date=new Date('2027-03-13T11:00:00+08:00');function tick(){let sec=Math.ma
 const status=()=>document.querySelector('input[name=status]:checked').value;
 function updateCounts(){$('adult').textContent=counts.adult;$('child').textContent=counts.child;$('total').textContent=counts.adult+counts.child;$('counters').hidden=status()==='no';document.querySelectorAll('[data-count]').forEach(b=>{let n=counts[b.dataset.count],d=Number(b.dataset.delta);b.disabled=d<0?n<=(b.dataset.count==='adult'?1:0):n>=30})}
 document.querySelectorAll('[data-count]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.count;counts[k]=Math.max(k==='adult'?1:0,Math.min(30,counts[k]+Number(b.dataset.delta)));updateCounts()}));document.querySelectorAll('input[name=status]').forEach(r=>r.addEventListener('change',updateCounts));updateCounts();
-let inviteCode='';
 const hash=new URLSearchParams(location.hash.slice(1));
-const incoming=hash.get('invite');
-if(incoming&&/^[0-9a-f]{64}$/.test(incoming)){inviteCode=incoming;}
+const shareCode=hash.get('rsvp')||'';
+const validShare=/^[0-9a-f]{64}$/.test(shareCode);
+let deviceCode='',storageOK=true;
+function makeCode(){return Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');}
+if(validShare){try{deviceCode=localStorage.getItem('sultan-raya-2027-device')||'';if(!/^[0-9a-f]{64}$/.test(deviceCode)){deviceCode=makeCode();localStorage.setItem('sultan-raya-2027-device',deviceCode);}}catch{storageOK=false;deviceCode=makeCode();}}
 document.querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener('click',e=>{const target=document.querySelector(a.getAttribute('href'));if(target){e.preventDefault();target.scrollIntoView({behavior:'smooth'});}}));
 function notify(msg,kind='ok'){$('msg').className='message '+kind;$('msg').textContent=msg}
 function unavailable(msg){$('accessMessage').hidden=false;$('accessMessage').textContent=msg;$('rsvpForm').hidden=true;}
@@ -177,23 +179,30 @@ async function boot(){
  if(error)throw error;
  if(!event){unavailable('Jemputan belum dibuka secara rasmi. Nantikan makluman daripada pihak urus setia.');return;}
  renderAgenda(event.agenda);
- if(!inviteCode){unavailable('Untuk mengesahkan kehadiran, buka link RSVP khas isi rumah yang diberikan oleh urus setia. Kad ini boleh dilihat tanpa login.');return;}
- const {data:invite,error:err}=await db.rpc('reunion_read_invite',{p_code:inviteCode});
+ if(!validShare){unavailable('Buka link jemputan rasmi yang dikongsi oleh urus setia untuk mengesahkan kehadiran.');return;}
+ const {data:invite,error:err}=await db.rpc('reunion_read_shared',{p_share:shareCode,p_device:deviceCode});
  if(err)throw err;
- if(!invite){unavailable('Link RSVP tidak sah atau telah diganti. Hubungi urus setia untuk mendapatkan link baharu.');return;}
- const {data:labels}=await db.from('family_branch_labels').select('branch,label').eq('branch',invite.branch).maybeSingle();
- const opt=document.createElement('option');opt.value=String(invite.branch);opt.textContent=labels?.label||'Cabang '+String(invite.branch).padStart(2,'0');$('branch').replaceChildren(opt);
- if(invite.status){$('name').value=invite.name||'';document.querySelector('input[name=status][value="'+invite.status+'"]').checked=true;counts={adult:Math.max(1,invite.adults),child:invite.children};$('submitBtn').textContent='Kemas kini RSVP';}
+ if(!invite){unavailable('Link RSVP tidak sah. Hubungi urus setia.');return;}
+ const {data:labels,error:labelError}=await db.from('family_branch_labels').select('branch,label').order('branch');
+ if(labelError)throw labelError;
+ const branch=$('branch');branch.replaceChildren(new Option('Pilih cabang keluarga',''));
+ labels.forEach(l=>branch.append(new Option(l.label,String(l.branch))));
+ const r=invite.response;
+ if(r){$('name').value=r.name||'';branch.value=String(r.branch);document.querySelector('input[name=status][value="'+r.status+'"]').checked=true;counts={adult:Math.max(1,r.adults),child:r.children};$('submitBtn').textContent='Kemas kini RSVP';}
  $('accessMessage').hidden=true;$('rsvpForm').hidden=false;updateCounts();
  if(!event.rsvp_open||!invite.rsvp_open){$('submitBtn').disabled=true;notify('RSVP kini ditutup. Hubungi urus setia jika perlu perubahan.','error');}
+ else if(!storageOK){notify('Browser ini tidak menyimpan sesi. Hubungi urus setia untuk mengubah RSVP kemudian.','error');}
  }catch(e){unavailable('Sambungan tidak berjaya. Sila muat semula halaman atau cuba kemudian.');}
 }
 $('rsvpForm').addEventListener('submit',async e=>{
  e.preventDefault();const name=$('name').value.trim(),s=status(),adult=s==='no'?0:counts.adult,child=s==='no'?0:counts.child;
- if(!name||adult+child>50||!inviteCode){notify('Sila semak nama dan bilangan kehadiran (maksimum 50 orang).','error');return;}
+ if(!name||adult+child>50||!validShare||!$('branch').value){notify('Sila isi nama, pilih cabang dan semak bilangan kehadiran (maksimum 50 orang).','error');return;}
  const b=$('submitBtn');b.disabled=true;notify('Sedang menyimpan…');
- try{const {data,error}=await db.rpc('reunion_submit_invite',{p_code:inviteCode,p_name:name,p_status:s,p_adults:adult,p_children:child});
- if(error||data!==true)throw Error('not saved');notify(s==='yes'?'RSVP direkodkan! '+(adult+child)+' orang dijangka hadir.':'Makluman berjaya direkodkan. Terima kasih!');b.textContent='Kemas kini RSVP';}
+ try{const {data,error}=await db.rpc('reunion_submit_shared',{p_share:shareCode,p_device:deviceCode,p_name:name,p_branch:Number($('branch').value),p_status:s,p_adults:adult,p_children:child});
+ if(error)throw Error('not saved');
+ if(data==='duplicate'){notify('Rekod nama dan cabang ini sudah wujud. Gunakan peranti asal atau hubungi urus setia.','error');return;}
+ if(data==='closed'||data==='limit'){notify('RSVP tidak tersedia. Hubungi urus setia.','error');return;}
+ if(data!=='saved')throw Error('not saved');notify(s==='yes'?'RSVP direkodkan! '+(adult+child)+' orang dijangka hadir.':'Makluman berjaya direkodkan. Terima kasih!');b.textContent='Kemas kini RSVP';}
  catch{notify('RSVP tidak berjaya disimpan. Sila cuba lagi atau hubungi urus setia.','error');}
  finally{b.disabled=false;}
 });
